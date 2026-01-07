@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="shortcut icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de Reservas</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+<style>
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+body {
+    background-image: url('https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1470&q=80');
+    /*background-image: url('https://images.unsplash.com/photo-1496412705862-e0088f16f791?auto=format&fit=crop&w=1470&q=80');*/
+    background-size: cover;
+    background-position: center;
+    font-family: Arial, sans-serif;
+}
+.overlay {
+    background-color: rgba(255,255,255,0.5); 
+    min-height: 100%;
+    padding: 50px 0;
+    
+}
+.card {
+    background-color: rgba(255,255,255,0.9);
+}
+.reservation-card:hover {
+    cursor: pointer;
+    background-color: rgba(173,216,230,0.3);
+}
+</style>
+</head>
+<body>
+<div class="overlay">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-8">
+        <div class="card shadow p-4">
+          <h2 class="text-center mb-4">Reservas por Hotel</h2>
+          <div class="mb-3">
+            <label for="hotelSelect" class="form-label">Selecciona un hotel:</label>
+            <select id="hotelSelect" class="form-select" onchange="loadBookings()">
+              <option value="">Cargando hoteles...</option>
+            </select>
+          </div>
+          <button class="btn btn-primary w-100 mb-4" onclick="goToCreate()">Crear nueva reserva</button>
+          <div id="bookingsList" class="row g-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:3004';
+//const API = "https://bookingapi.cqesolutions.com/";
+
+window.onload = async () => {
+  const select = document.getElementById('hotelSelect');
+  const res = await fetch(`${API}/hotels`);
+  const data = await res.json();
+  select.innerHTML = '<option value="">-- Selecciona un hotel --</option>';
+  if (data.Hoteles) {
+    data.Hoteles.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h.id;
+      opt.textContent = `${h.name} - ${h.city}`;
+      select.appendChild(opt);
+    });
+  }
+};
+
+async function loadBookings() {
+  const hotelId = document.getElementById('hotelSelect').value;
+  const list = document.getElementById('bookingsList');
+  list.innerHTML = 'Cargando...';
+  if (!hotelId) { list.innerHTML = ''; return; }
+
+  const res = await fetch(`${API}/bookingsbyidhotel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: hotelId })
+  });
+  const data = await res.json();
+
+  if (data.Codigo !== 1) {
+    list.innerHTML = `<p class='text-danger'>${data.Resultado}</p>`;
+    return;
+  }
+
+  // Cargar tipos de habitación del hotel
+  const resTipos = await fetch(`${API}/roomtypesbyhotelid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_hotel: hotelId })
+  });
+  const dataTipos = await resTipos.json();
+  const tipos = dataTipos?.TiposHabitacion || [];
+
+  list.innerHTML = '';
+  data.Reservas.forEach(r => {
+    const tipoHab = tipos.find(t => t.id === r.room_type);
+    const descTipoHab = tipoHab ? tipoHab.description : "Desconocido";
+
+    const div = document.createElement('div');
+    div.className = 'col-md-6';
+    div.innerHTML = `<div class='card p-3 reservation-card'>
+      <p><strong>ID Reserva:</strong> ${r.id}</p>
+      <p><strong>Entrada:</strong> ${r.start_date}</p>
+      <p><strong>Salida:</strong> ${r.end_date}</p>
+      <p><strong>Tipo habitación:</strong> ${descTipoHab}</p>
+      <p><strong>Nº huéspedes:</strong> ${r.number_guests}</p>
+    </div>`;
+    div.querySelector('.reservation-card').onclick = () => {
+      window.location.href = `reserva_detalle.html?id=${r.id}`;
+    };
+    list.appendChild(div);
+  });
+}
+
+function goToCreate() {
+  window.location.href = './crear_reserva.html';
+}
+</script>
+</body>
+</html>

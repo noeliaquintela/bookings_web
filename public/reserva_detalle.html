@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="shortcut icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detalle de Reserva</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<style>
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+body {
+    background-image: url('https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1470&q=80');
+    background-size: cover;
+    background-position: center;
+    font-family: Arial, sans-serif;
+}
+.overlay {
+    background-color: rgba(255,255,255,0.5);
+    min-height: 100%;
+    padding: 50px 0;
+}
+.card {
+    background-color: rgba(255,255,255,0.9);
+}
+.huesped-card {
+    background-color: rgba(240,240,240,0.9);
+}
+.huesped-card img {
+    width: 100px;
+    height: 100px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+#qrContainer {
+    text-align: center;
+    margin-top: 20px;
+}
+</style>
+</head>
+<body>
+<div class="overlay">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-8">
+        <div class="card shadow p-4 mb-4">
+          <h2 class="text-center mb-4">Detalle de la Reserva</h2>
+
+          <div class="mb-4" id="reservaDatos"></div>
+
+          <h3>Huéspedes</h3>
+          <div id="listaHuespedes" class="mb-4"></div>
+
+          <div id="qrContainer" class="mb-4">
+            <canvas id="qrCanvas"></canvas>
+          </div>
+
+          <button class="btn btn-primary w-100" onclick="goBack()">Volver</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:3004';
+//const API = "https://bookingapi.cqesolutions.com/";
+
+window.onload = async () => {
+  const params = new URLSearchParams(window.location.search);
+  const idReserva = params.get("id");
+
+  if (!idReserva) {
+    alert("No se ha indicado el ID de la reserva");
+    return;
+  }
+
+  // --- Obtener datos de la reserva ---
+  const resReserva = await fetch(`${API}/bookingbyid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: idReserva })
+  });
+  const dataReserva = await resReserva.json();
+
+  if (dataReserva.Codigo !== 1) {
+    alert("Error al cargar la reserva");
+    return;
+  }
+
+  const reserva = dataReserva.Reserva;
+
+  // --- Obtener nombre del hotel ---
+  const resHotel = await fetch(`${API}/hotelbyid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: reserva.id_hotel })
+  });
+  const dataHotel = await resHotel.json();
+  const nombreHotel = dataHotel?.Hotel?.name ?? "Desconocido";
+
+  // --- Obtener descripción del tipo de habitación ---
+  const resTipos = await fetch(`${API}/roomtypesbyhotelid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_hotel: reserva.id_hotel })
+  });
+  const dataTipos = await resTipos.json();
+  const tipoHab = dataTipos.TiposHabitacion.find(t => t.id === reserva.room_type);
+  const descTipoHab = tipoHab ? tipoHab.description : "Desconocida";
+
+  // --- Mostrar datos de la reserva ---
+  document.getElementById("reservaDatos").innerHTML = `
+    <div class="card p-3">
+      <p><strong>Hotel:</strong> ${nombreHotel}</p>
+      <p><strong>Entrada:</strong> ${reserva.start_date}</p>
+      <p><strong>Salida:</strong> ${reserva.end_date}</p>
+      <p><strong>Tipo de habitación:</strong> ${descTipoHab}</p>
+      <p><strong>Nº de huéspedes:</strong> ${reserva.number_guests}</p>
+    </div>
+  `;
+
+  // --- Obtener huéspedes ---
+  const resHuespedes = await fetch(`${API}/guestbyidbooking`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: idReserva })
+  });
+  const dataHuespedes = await resHuespedes.json();
+
+  const cont = document.getElementById("listaHuespedes");
+  cont.innerHTML = "";
+
+  let numHuespedesRegistrados = 0;
+  if (dataHuespedes.Codigo === 1 && dataHuespedes.Huespedes.length) {
+    dataHuespedes.Huespedes.forEach(h => {
+      numHuespedesRegistrados++;
+      const div = document.createElement("div");
+      div.classList = "card p-3 mb-2 huesped-card";
+      div.innerHTML = `
+        <div class="d-flex align-items-center">
+          ${h.photo ? `<img src="data:image/jpeg;base64,${h.photo}" alt="Foto" class="me-3">` : ''}
+          <div class="flex-grow-1">
+            <p><strong>${h.name} ${h.surname1} ${h.surname2}</strong></p>
+            <p>Documento: ${h.identity_number}</p>
+            <p>Soporte: ${h.suport_number}</p>
+          </div>
+        </div>
+      `;
+      cont.appendChild(div);
+    });
+  } else {
+    cont.innerHTML = "<p>No hay huéspedes registrados.</p>";
+  }
+
+  // --- Generar QR si faltan huéspedes ---
+  const faltantes = reserva.number_guests - numHuespedesRegistrados;
+  const qrContainer = document.getElementById("qrContainer");
+  const qrCanvas = document.getElementById("qrCanvas");
+
+  if (faltantes > 0) {
+    // 1. Generar el QR visual
+    const qrData = { id_reserva: reserva.id, faltantes: faltantes };
+    QRCode.toCanvas(qrCanvas, JSON.stringify(qrData), { width: 180 }, function (error) {
+      if (error) console.error(error);
+    });
+
+    // 2. Lógica para detectar móvil y mostrar enlace
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+    if (isMobile) {
+      // Crear el enlace
+      const link = document.createElement("a");
+      // Construir la URL con parámetros
+      link.href = `https://app.wallet-e.cqesolutions.com?id_reserva=${reserva.id}&faltantes=${faltantes}`;
+      link.textContent = "Abrir en este móvil";
+      
+      // Estilos para que parezca un botón (usando tus clases de Bootstrap)
+      link.className = "btn btn-primary mt-3 d-block mx-auto"; 
+      link.style.maxWidth = "200px"; // Para que no sea excesivamente ancho
+
+      // Añadirlo al contenedor debajo del canvas
+      qrContainer.appendChild(link);
+    }
+
+  } else {
+    // Si no faltan huéspedes, ocultamos el canvas
+    qrCanvas.style.display = 'none';
+  }
+};
+
+function goBack() {
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>
