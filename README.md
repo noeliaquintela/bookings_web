@@ -34,7 +34,7 @@ npm install -g serve
 Clona el repositorio:
 
 ```
-git clone https://github.com/diegocidm4/bookings_web
+git clone https://github.com/noeliaquintela/bookings_web
 cd bookings_web
 ```
 
